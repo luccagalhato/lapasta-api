@@ -2,24 +2,29 @@ package boleto
 
 import (
 	"encoding/json"
+	"fmt"
 	"lapasta/internal/models"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type BoletoHandler interface {
 	CriarBoleto(w http.ResponseWriter, r *http.Request)
 	ListarBoletosPorFornecedor(w http.ResponseWriter, r *http.Request)
-	ListarBoletosPorPedido(w http.ResponseWriter, r *http.Request)
+	ListarBoletosPorRecebimento(w http.ResponseWriter, r *http.Request)
 	ListarBoletosDoDia(w http.ResponseWriter, r *http.Request)
 	PagarBoleto(w http.ResponseWriter, r *http.Request)
-	ListarBoletosPagos(w http.ResponseWriter, r *http.Request) // adicionado
+	ListarBoletosPagos(w http.ResponseWriter, r *http.Request)
 	ListarBoletosVencidos(w http.ResponseWriter, r *http.Request)
 	ListarBoletosPendentes(w http.ResponseWriter, r *http.Request)
 	AtualizarBoleto(w http.ResponseWriter, r *http.Request)
 	GerarEEnviarRelatorioBoletos(w http.ResponseWriter, r *http.Request)
+	TotaisBoletos(w http.ResponseWriter, r *http.Request)
+	FiltrarBoletosPagosPorData(w http.ResponseWriter, r *http.Request)
+
 }
 
 type boletoHandler struct {
@@ -78,8 +83,8 @@ func (h *boletoHandler) ListarBoletosPorFornecedor(w http.ResponseWriter, r *htt
 	json.NewEncoder(w).Encode(response)
 }
 
-func (h *boletoHandler) ListarBoletosPorPedido(w http.ResponseWriter, r *http.Request) {
-	valor := r.URL.Query().Get("pedidoId")
+func (h *boletoHandler) ListarBoletosPorRecebimento(w http.ResponseWriter, r *http.Request) {
+	valor := r.URL.Query().Get("recebimentoId")
 	response := models.ResponseDefaultModel{IsSuccess: true}
 
 	id, err := strconv.Atoi(valor)
@@ -88,7 +93,7 @@ func (h *boletoHandler) ListarBoletosPorPedido(w http.ResponseWriter, r *http.Re
 		response.ErrorMessage = "ID inválido"
 		w.WriteHeader(http.StatusBadRequest)
 	} else {
-		boletos, err := h.service.ListarBoletosPorPedido(id)
+		boletos, err := h.service.ListarBoletosPorRecebimento(id)
 		if err != nil {
 			response.IsSuccess = false
 			response.ErrorMessage = "Erro ao listar boletos por pedido"
@@ -114,8 +119,9 @@ func (h *boletoHandler) ListarBoletosDoDia(w http.ResponseWriter, r *http.Reques
 	} else {
 		boletos, err := h.service.ListarBoletosDoDia(data)
 		if err != nil {
+			log.Printf("Erro detalhado ao listar boletos do dia: %v", err)
 			response.IsSuccess = false
-			response.ErrorMessage = "Erro ao listar boletos do dia"
+			response.ErrorMessage = fmt.Sprintf("Erro ao listar boletos do dia: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
 		} else {
 			response.Data = boletos
@@ -137,13 +143,16 @@ func (h *boletoHandler) PagarBoleto(w http.ResponseWriter, r *http.Request) {
 		response.IsSuccess = false
 		response.ErrorMessage = "Código de barras é obrigatório"
 		w.WriteHeader(http.StatusBadRequest)
-	} else if err := h.service.PagarBoleto(body.CodigoBarras); err != nil {
-		response.IsSuccess = false
-		response.ErrorMessage = "Erro ao pagar boleto"
-		w.WriteHeader(http.StatusInternalServerError)
 	} else {
-		response.Data = "Boleto pago com sucesso"
-		w.WriteHeader(http.StatusOK)
+		err := h.service.PagarBoleto(body.CodigoBarras)
+		if err != nil {
+			response.IsSuccess = false
+			response.ErrorMessage = err.Error()
+			w.WriteHeader(http.StatusBadRequest)
+		} else {
+			response.Data = "Boleto pago com sucesso"
+			w.WriteHeader(http.StatusOK)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -266,4 +275,84 @@ func (h *boletoHandler) GerarEEnviarRelatorioBoletos(w http.ResponseWriter, r *h
 func writeJSON(w http.ResponseWriter, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
+}
+
+func (h *boletoHandler) TotaisBoletos(w http.ResponseWriter, r *http.Request) {
+	hoje := time.Now().Format("2006-01-02")
+
+	totalDia, err := h.service.TotalBoletosDia(hoje)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	totalAtrasados, err := h.service.TotalBoletosAtrasados()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	totalMesPendentes, err := h.service.TotalBoletosPendentesMesAtual()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	totalMesPagos, err := h.service.TotalBoletosPagosMesAtual()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	response := map[string]float64{
+		"pendentesHoje": totalDia,
+		"atrasados":     totalAtrasados,
+		"pendentesMes":  totalMesPendentes,
+		"pagosMes":      totalMesPagos,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *boletoHandler) FiltrarBoletosPagosPorData(w http.ResponseWriter, r *http.Request) {
+	inicioDataStr := r.URL.Query().Get("inicioData")
+	fimDataStr := r.URL.Query().Get("fimData")
+
+	if inicioDataStr == "" || fimDataStr == "" {
+		http.Error(w, "Os parâmetros 'inicioData' e 'fimData' são obrigatórios", http.StatusBadRequest)
+		return
+	}
+
+	if _, err := time.Parse("2006-01-02", inicioDataStr); err != nil {
+		http.Error(w, "Formato de 'inicioData' inválido. Use o formato YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+	if _, err := time.Parse("2006-01-02", fimDataStr); err != nil {
+		http.Error(w, "Formato de 'fimData' inválido. Use o formato YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	boletos, err := h.service.FiltrarBoletosPagosPorData(inicioDataStr, fimDataStr)
+	if err != nil {
+		log.Printf("Erro ao listar boletos pagos por data: %v", err)
+		response := models.ResponseDefaultModel{
+			IsSuccess:    false,
+			Error:        err,
+			ErrorMessage: "Erro ao listar boletos pagos por data",
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(response)
+		return
+	}
+
+	response := models.ResponseDefaultModel{
+		IsSuccess: true,
+		Data:      boletos,
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
 }
