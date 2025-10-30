@@ -5,6 +5,7 @@ import (
 	"lapasta/config"
 	auth "lapasta/internal/AUTH"
 	boleto "lapasta/internal/Boletos"
+	gastos "lapasta/internal/Gastos"
 	documento "lapasta/internal/Documento"
 	fornecedor "lapasta/internal/Fornecedores"
 	funcionario "lapasta/internal/Funcionario"
@@ -67,6 +68,10 @@ func Controllers() {
 	motoristaService := motorista.NovoMotoristaService(motoristaRepo)
 	motoristaHandler := motorista.NovoMotoristaHandler(motoristaService)
 
+	gastosRepo := gastos.NovoGastosRepository(utils.ConnectionDb)
+	gastosService := gastos.NovoGastosService(gastosRepo)
+	gastosHandler := gastos.NovoGastosHandler(gastosService)
+
 	log.Printf("Iniciando servidor na porta: %s", config.Yml.API.Port)
 
 	http.HandleFunc("/login", auth.LoginHandler(authService))
@@ -75,6 +80,8 @@ func Controllers() {
 	http.HandleFunc("/listarRecebimento", recebimentoHandler.ListarRecebimentos)
 	http.HandleFunc("/filtrarDataRecebimento", recebimentoHandler.FiltrarDataRecebimentos)
 	http.HandleFunc("/buscarPorNota", recebimentoHandler.BuscarDadosRecebimentoPorNumeroNota)
+	http.HandleFunc("/totaisAvista", recebimentoHandler.TotalRecebimentosAvistaMesAtual)
+	http.HandleFunc("/listarAvista", recebimentoHandler.ListarRecebimentosAvistaMesAtual)
 
 	http.HandleFunc("/listarPonto", pontoHandler.ListarPontos)
 	http.HandleFunc("/listarPontoId", pontoHandler.ListarPontosPorId)
@@ -107,11 +114,14 @@ func Controllers() {
 	http.HandleFunc("/listarValePorSemana", valeHandler.ListarValesDaSemana)
 
 	http.HandleFunc("/funcionario", funcionarioHandler.CriarFuncionario)
+	http.HandleFunc("/editarFuncionario", funcionarioHandler.EditarFuncionario)
 	http.HandleFunc("/listarFuncionario", funcionarioHandler.ListarFuncionarios)
 	http.HandleFunc("/buscarFuncionario", funcionarioHandler.BuscarFuncionarioPorCPF)
 	http.HandleFunc("/buscarFuncionarioPorId", funcionarioHandler.BuscarFuncionarioPorID)
+	http.HandleFunc("/statusFuncionario", funcionarioHandler.AtualizarStatusFuncionario)
 
 	http.HandleFunc("/fornecedores", fornecedorHandler.CriarFornecedor)
+	http.HandleFunc("/editarFornecedores", fornecedorHandler.EditarFornecedor)
 	http.HandleFunc("/listarFornecedores", fornecedorHandler.ListarFornecedores)
 	http.HandleFunc("/fornecedores/buscar", fornecedorHandler.BuscarFornecedorPorCNPJouNome)
 	http.HandleFunc("/pedidoFornecedor", fornecedorHandler.CriarPedido)
@@ -119,7 +129,7 @@ func Controllers() {
 	http.HandleFunc("/buscarPedidoId", fornecedorHandler.BuscarPedidosFornecedorPorDescricaoOuId)
 
 	http.HandleFunc("/boleto", boletoHandler.CriarBoleto)
-	http.HandleFunc("/listarPorPedido", boletoHandler.ListarBoletosPorPedido)
+	http.HandleFunc("/listarPorPedido", boletoHandler.ListarBoletosPorRecebimento)
 	http.HandleFunc("/listarPorFornecedor", boletoHandler.ListarBoletosPorFornecedor)
 	http.HandleFunc("/boletodoDia", boletoHandler.ListarBoletosDoDia)
 	http.HandleFunc("/boletoAPagar", boletoHandler.PagarBoleto)
@@ -128,8 +138,15 @@ func Controllers() {
 	http.HandleFunc("/boletoPendentes", boletoHandler.ListarBoletosPendentes)
 	http.HandleFunc("/atualizarStatusBoleto", boletoHandler.AtualizarBoleto)
 	http.HandleFunc("/gerarRelatorio", boletoHandler.GerarEEnviarRelatorioBoletos)
+	http.HandleFunc("/boletostotais", boletoHandler.TotaisBoletos)
+	http.HandleFunc("/filtrarBoleto", boletoHandler.FiltrarBoletosPagosPorData)
+
+	http.HandleFunc("/totalGastos", gastosHandler.TotalGastos)
+	http.HandleFunc("/listarGastos", gastosHandler.ListarGastos)
 
 	http.HandleFunc("/motorista", motoristaHandler.CriarMotorista)
+	http.HandleFunc("/editarMotorista", motoristaHandler.EditarMotorista)
+	http.HandleFunc("/statusmotorista", motoristaHandler.AtualizarStatusMotorista)
 	http.HandleFunc("/listarMotoristas", motoristaHandler.ListarMotoristas)
 	http.HandleFunc("/buscasMotoristaPorId", motoristaHandler.BuscarMotoristaPorID)
 	http.HandleFunc("/emissaoNota", motoristaHandler.CriarEmissaoNota)

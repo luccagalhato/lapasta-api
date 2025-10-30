@@ -74,7 +74,6 @@ func (h *ValeHandler) ListarValesDaSemana(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Novo: parametro mes (opcional)
 	mes := r.URL.Query().Get("mes")
 	mesInt := 0
 	if mes != "" {
@@ -130,6 +129,6 @@ func (h *ValeHandler) AtualizarVale(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(response)
 }
