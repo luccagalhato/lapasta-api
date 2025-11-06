@@ -3,15 +3,18 @@ package funcionario
 import (
 	"encoding/json"
 	"lapasta/internal/models"
+	"log"
 	"net/http"
 	"strconv"
 )
 
 type FuncionarioHandler interface {
 	CriarFuncionario(w http.ResponseWriter, r *http.Request)
+	EditarFuncionario(w http.ResponseWriter, r *http.Request)
 	ListarFuncionarios(w http.ResponseWriter, r *http.Request)
 	BuscarFuncionarioPorCPF(w http.ResponseWriter, r *http.Request)
 	BuscarFuncionarioPorID(w http.ResponseWriter, r *http.Request)
+	AtualizarStatusFuncionario(w http.ResponseWriter, r *http.Request)
 }
 
 type funcionarioHandler struct {
@@ -45,7 +48,33 @@ func (h *funcionarioHandler) CriarFuncionario(w http.ResponseWriter, r *http.Req
 		w.WriteHeader(http.StatusCreated)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *funcionarioHandler) EditarFuncionario(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+
+	var funcionario models.Funcionario
+	response := models.ResponseDefaultModel{
+		IsSuccess: true,
+		Data:      funcionario,
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&funcionario); err != nil {
+		response.IsSuccess = false
+		response.Error = err
+		response.ErrorMessage = "Erro ao decodificar os dados do funcionário"
+		w.WriteHeader(http.StatusBadRequest)
+	} else if err := h.service.EditarFuncionario(&funcionario); err != nil {
+		response.IsSuccess = false
+		response.Error = err
+		response.ErrorMessage = err.Error()
+		w.WriteHeader(http.StatusInternalServerError)
+	} else {
+		w.WriteHeader(http.StatusOK)
+	}
+
 	json.NewEncoder(w).Encode(response)
 }
 
@@ -109,7 +138,7 @@ func (h *funcionarioHandler) BuscarFuncionarioPorCPF(w http.ResponseWriter, r *h
 		BotaoStatus: funcionarioComPontos.BotaoStatus,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(response)
 }
 
@@ -142,6 +171,43 @@ func (h *funcionarioHandler) BuscarFuncionarioPorID(w http.ResponseWriter, r *ht
 		Data:      funcionario,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *funcionarioHandler) AtualizarStatusFuncionario(w http.ResponseWriter, r *http.Request) {
+	idStr := r.URL.Query().Get("id")
+	statusStr := r.URL.Query().Get("status")
+
+	var response models.ResponseDefaultModel
+
+	id, err := strconv.Atoi(idStr)
+	if err != nil || (statusStr != "true" && statusStr != "false") {
+		response.IsSuccess = false
+		response.ErrorMessage = "Parâmetros inválidos (use ?id=1&status=true/false)"
+		w.WriteHeader(http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		json.NewEncoder(w).Encode(response)
+		return
+	}
+
+	status := statusStr == "true"
+
+	err = h.service.AtualizarStatusFuncionario(id, status)
+	if err != nil {
+		log.Println("Erro ao atualizar status do funcionario:", err)
+		response.IsSuccess = false
+		response.ErrorMessage = "Erro ao atualizar status do funcionario"
+		w.WriteHeader(http.StatusInternalServerError)
+	} else {
+		response.IsSuccess = true
+		response.Data = map[string]interface{}{
+			"id":     id,
+			"status": status,
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(response)
 }
