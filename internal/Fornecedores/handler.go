@@ -10,6 +10,7 @@ import (
 
 type FornecedorHandler interface {
 	CriarFornecedor(w http.ResponseWriter, r *http.Request)
+	EditarFornecedor(w http.ResponseWriter, r *http.Request)
 	ListarFornecedores(w http.ResponseWriter, r *http.Request)
 	BuscarFornecedorPorCNPJouNome(w http.ResponseWriter, r *http.Request)
 	CriarPedido(w http.ResponseWriter, r *http.Request)
@@ -48,7 +49,33 @@ func (h *fornecedorHandler) CriarFornecedor(w http.ResponseWriter, r *http.Reque
 		w.WriteHeader(http.StatusCreated)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *fornecedorHandler) EditarFornecedor(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+
+	var fornecedor models.Fornecedor
+	response := models.ResponseDefaultModel{
+		IsSuccess: true,
+		Data:      fornecedor,
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&fornecedor); err != nil {
+		response.IsSuccess = false
+		response.Error = err
+		response.ErrorMessage = "Erro ao decodificar os dados do funcionário"
+		w.WriteHeader(http.StatusBadRequest)
+	} else if err := h.service.EditarFornecedor(&fornecedor); err != nil {
+		response.IsSuccess = false
+		response.Error = err
+		response.ErrorMessage = err.Error()
+		w.WriteHeader(http.StatusInternalServerError)
+	} else {
+		w.WriteHeader(http.StatusOK)
+	}
+
 	json.NewEncoder(w).Encode(response)
 }
 
@@ -99,12 +126,12 @@ func (h *fornecedorHandler) BuscarFornecedorPorCNPJouNome(w http.ResponseWriter,
 		Data:      fornecedor,
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(response)
 }
 
 func (h *fornecedorHandler) CriarPedido(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	var pedido models.PedidoFornecedor
 	response := models.ResponseDefaultModel{IsSuccess: true}
 
@@ -154,7 +181,7 @@ func (h *fornecedorHandler) ListarPedidosPorFornecedor(w http.ResponseWriter, r 
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(response)
 }
 
@@ -187,6 +214,6 @@ func (h *fornecedorHandler) BuscarPedidosFornecedorPorDescricaoOuId(w http.Respo
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(response)
 }
